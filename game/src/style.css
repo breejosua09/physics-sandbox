@@ -1,0 +1,69 @@
+/* TumbleYard — toolbar, stage, challenge panel and status bar. Dark yard theme. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #101623; color: #eef1f5;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; }
+
+#toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  padding: 8px 12px; background: #1c2436; border-bottom: 2px solid #33405c;
+}
+.brand { font-size: 20px; white-space: nowrap; }
+.brand span { font-size: 12px; color: #93a0b5; font-weight: 400; }
+.group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.group-label { font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #93a0b5; }
+button {
+  background: #2a3450; color: #eef1f5; border: 1px solid #46536f; border-radius: 8px;
+  padding: 7px 10px; font-size: 13px; cursor: pointer; white-space: nowrap;
+}
+button:hover { background: #354165; border-color: #6b7a94; }
+button.active { background: #f2c94c; color: #1c2436; border-color: #f2c94c; font-weight: 700; }
+button.off { background: #3a2a2a; border-color: #7a4a4a; }
+kbd {
+  font-family: inherit; font-size: 10px; background: rgba(0,0,0,0.25); border-radius: 4px;
+  padding: 1px 5px; margin-left: 2px;
+}
+button.active kbd { background: rgba(0,0,0,0.15); }
+
+#stage { position: relative; flex: 1; min-height: 0; background: #101623; }
+#game { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+#challenge-panel {
+  position: absolute; top: 12px; right: 12px; width: 248px;
+  background: rgba(28, 36, 54, 0.92); border: 1px solid #33405c; border-radius: 12px;
+  padding: 12px 14px;
+}
+#challenge-panel h2 { margin: 0 0 8px; font-size: 15px; }
+#challenge-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#challenge-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
+#challenge-list .mark { font-size: 17px; line-height: 1.2; color: #93a0b5; }
+#challenge-list li.done .mark { color: #7fce6e; }
+#challenge-list li.done strong { color: #7fce6e; }
+#challenge-list small { display: block; color: #93a0b5; font-size: 11px; line-height: 1.35; margin-top: 2px; }
+#challenge-panel .tip { font-size: 11px; color: #93a0b5; line-height: 1.45; margin: 10px 0 0; }
+
+#help-panel {
+  display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(480px, 92%); background: #1c2436; border: 1px solid #46536f; border-radius: 14px;
+  padding: 18px 22px; box-shadow: 0 12px 40px rgba(0,0,0,0.5); z-index: 5;
+}
+#help-panel.open { display: block; }
+#help-panel h2 { margin: 0 0 10px; }
+#help-panel ul { margin: 0 0 14px; padding-left: 18px; font-size: 14px; line-height: 1.65; }
+#help-panel button { background: #f2c94c; color: #1c2436; border: none; font-weight: 700; padding: 9px 16px; }
+
+#statusbar {
+  display: flex; align-items: center; gap: 22px; flex-wrap: wrap;
+  padding: 8px 14px; background: #1c2436; border-top: 2px solid #33405c; font-size: 14px;
+}
+#statusbar strong { color: #f2c94c; }
+#statusbar .hint { margin-left: auto; color: #93a0b5; font-size: 12px; }
+
+/* Read aloud, never shown: the status line screen readers announce. */
+#status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 900px) {
+  #challenge-panel { display: none; }
+  #statusbar .hint { display: none; }
+  .brand span { display: none; }
+}
