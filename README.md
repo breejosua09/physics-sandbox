@@ -26,6 +26,7 @@ No build step, no network request: every script, style and sound is a file under
 | Action | How |
 | --- | --- |
 | Build a part | Pick a part in the toolbar (keys 1–6), click the yard to place it |
+| Rotate a part | Q / E — tilt the next part in 15° steps; the ghost preview shows the angle |
 | Grab & throw | G, then drag any part |
 | Erase a part | D, then click it |
 | Pin a part | P, then click it — frozen in mid-air, great for ramps |

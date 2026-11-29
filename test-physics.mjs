@@ -34,5 +34,44 @@ function testTower() {
   console.log('  (expect c1 ~635, beam ~597, c2 ~559, angles ~0)');
 }
 
+function testBounce() {
+  // A rubber ball dropped from height must actually bounce: restitution is fixed
+  // from the approach speed when the contact is found, so the rebound should be a
+  // good fraction of the impact speed (it used to be exactly zero — every solver
+  // pass recomputed restitution from the shrinking vn and ate the whole bounce).
+  // And it must still settle to sleep afterwards, not bounce forever.
+  const p = createPhysics();
+  p.addBody(makeStatic('box', 440, 692, { w: 880, h: 56, density: 1, restitution: 0.1, friction: 0.8, color: '#000' }));
+  const ball = makeBody('ball', 'circle', 300, 300, { r: 22, density: 0.9, restitution: 0.62, friction: 0.5, color: '#000' });
+  p.addBody(ball);
+  let impact = 0;
+  let rebound = 0;
+  for (let i = 0; i < 240; i += 1) {
+    const before = ball.vy;
+    p.step(1 / 60, null);
+    if (impact === 0 && before > 200 && ball.vy < before - 100) {
+      impact = before;
+      rebound = ball.vy;
+    }
+  }
+  const ratio = impact > 0 ? -rebound / impact : 0;
+  console.log(`bounce test: impact vy = ${impact.toFixed(0)}, rebound vy = ${rebound.toFixed(0)}, effective restitution = ${ratio.toFixed(2)} (expect ~0.62, and > 0.4), settled sleeping = ${ball.sleeping} at y = ${ball.y.toFixed(1)} (expect ~642)`);
+}
+
+function testWindWake() {
+  // A sleeping body must feel the wind: blowing wakes it and pushes it, instead of
+  // the wind tool doing nothing to a settled scene.
+  const p = createPhysics();
+  p.addBody(makeStatic('box', 440, 692, { w: 880, h: 56, density: 1, restitution: 0.1, friction: 0.8, color: '#000' }));
+  const ball = makeBody('ball', 'circle', 300, 642, { r: 22, density: 0.9, restitution: 0.62, friction: 0.5, color: '#000' });
+  p.addBody(ball);
+  for (let i = 0; i < 90; i += 1) p.step(1 / 60, null);
+  const wasSleeping = ball.sleeping;
+  for (let i = 0; i < 30; i += 1) p.step(1 / 60, { x: 900, y: 0 });
+  console.log(`wind test: sleeping before = ${wasSleeping}, after wind vx = ${ball.vx.toFixed(0)} x = ${ball.x.toFixed(0)} (expect vx > 200, x moved right of 300)`);
+}
+
 testFall();
 testTower();
+testBounce();
+testWindWake();
