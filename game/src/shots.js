@@ -1,91 +1,120 @@
-// The screenshot scenes behind ?shot=build|collapse|vehicle|bridge. Each one plays the
-// real rules forward from a fresh world for a fixed number of steps, placing parts the way
-// a player would, so the frame is what a short game really looks like and the same seed
-// always gives the same frame. The toolbar and status bar are DOM, so they are in every
-// shot automatically. Parts are placed with angle 0 in the shots: a staged scene must be
-// exactly repeatable, and a tower built square is what a careful player builds.
-import { FIELD, STEP } from './config.js';
-import { SCREEN_PLAY } from './render.js';
+// shots.js — the four deterministic screenshot scenes.
+//
+// Each scene stages a yard with fixed spawns and steps the simulation a
+// fixed number of fixed steps, so the rendered frame is identical on
+// every run: parts in motion for the cover, a tower mid-collapse, a car
+// mid-flight off its ramp, and a ball crossing the pit bridge. Random
+// decoration (impact particles, bursts) is muted while staging.
 
-/** Steps of the world forward by `seconds`, with no wind. */
-function advance(world, seconds) {
-  const steps = Math.round(seconds / STEP);
-  for (let i = 0; i < steps; i += 1) world.step(STEP, null);
+import { GROUND_TOP, STEP, BLAST_POWER } from './config.js';
+import { Body, PointJoint } from './physics.js';
+import { buildVehicle } from './parts.js';
+
+// A ramp the renderer can see: a long beam held by two pin joints (a
+// static body would be invisible — only yard furniture is drawn
+// specially, and a toolbar beam is too short to launch a car).
+function pinnedRamp(game, cx, cy, angle) {
+  const beam = new Body({
+    label: 'beam', kind: 'beam', shape: 'box', x: cx, y: cy, w: 315, h: 18, angle,
+    density: 0.9, friction: 0.58, restitution: 0.03,
+    data: { fill: '#c99a58', edge: '#8a6535', trim: '#a87c42' },
+  });
+  game.world.add(beam);
+  const c = Math.cos(angle), s = Math.sin(angle);
+  for (const d of [-120, 120]) {
+    const px = cx + d * c, py = cy + d * s;
+    game.world.joints.push(new PointJoint(beam, null, px, py, px, py));
+  }
+  return beam;
 }
 
-/** A crate-and-beam tower at (x, ground), `levels` high: crate 58 + beam 18 per level. */
-function tower(world, x, levels) {
-  for (let level = 0; level < levels; level += 1) {
-    const y = FIELD.groundY - 29 - level * 76;
-    world.spawnPart('crate', x, y, 0);
-    if (level < levels - 1) world.spawnPart('beam', x, y - 38, 0);
-  }
+function run(game, steps) {
+  for (let i = 0; i < steps; i++) game.update(STEP, null);
 }
 
-/**
- * Set `world` to the named scene and return the screen to draw over it.
- * Any other name is the build scene.
- */
-export function stageShot(name, world) {
-  world.reset();
-  // The shots show the build tool in use: the Beam part button is the active one.
-  world.state.tool = 'spawn';
-  world.state.selectedPart = 'beam';
-  if (name === 'collapse') {
-    tower(world, 560, 6);
-    advance(world, 2.2);
-    const barrel = world.spawnPart('barrel', 622, FIELD.groundY - 26, 0);
-    advance(world, 0.25);
-    world.detonate(barrel);
-    advance(world, 0.45);
-    return { screen: SCREEN_PLAY };
-  }
-  if (name === 'vehicle') {
-    // A raised platform of pinned beams, and a car on it: a beam chassis resting on two
-    // wheels, all kicked at the same speed. It starts near the platform's edge so it
-    // leaves quickly, then flies in formation, caught mid-air.
-    const platformA = world.spawnPart('beam', 250, 520, 0);
-    const platformB = world.spawnPart('beam', 382, 520, 0);
-    world.togglePin(platformA);
-    world.togglePin(platformB);
-    const chassis = world.spawnPart('beam', 380, 448, 0);
-    const wheelA = world.spawnPart('wheel', 350, 484, 0);
-    const wheelB = world.spawnPart('wheel', 410, 484, 0);
-    for (const body of [chassis, wheelA, wheelB]) {
-      body.vx = 400;
-    }
-    advance(world, 0.22);
-    return { screen: SCREEN_PLAY };
-  }
-  if (name === 'bridge') {
-    // A bridge across the pit: two beams end to end, their inner ends resting on a
-    // crate pier standing on the pit floor, their outer ends on the ground. A ball
-    // hops on and rolls across it, and a small tower on the left so the height meter
-    // reads. The beams must not overlap in x — overlapping beams spawn interpenetrating
-    // and shove each other into the pit.
-    world.spawnPart('crate', 970, FIELD.groundY + 27, 0);
-    world.spawnPart('beam', 890, FIELD.groundY - 12, 0);
-    world.spawnPart('beam', 1050, FIELD.groundY - 12, 0);
-    tower(world, 300, 3);
-    advance(world, 1.6);
-    const ball = world.rollBall();
-    ball.x = 830;
-    ball.y = FIELD.groundY - 40;
-    ball.vx = 220;
-    ball.vy = -40;
-    advance(world, 1.1);
-    return { screen: SCREEN_PLAY };
-  }
-  // build: a tower going up, a beam still falling in, a wheel and a ball on the move —
-  // each in its own lane, so nothing knocks anything else over.
-  tower(world, 380, 4);
-  world.spawnPart('crate', 700, FIELD.groundY - 29, 0);
-  world.spawnPart('beam', 700, FIELD.groundY - 67, 0);
-  world.spawnPart('beam', 540, 200, 0);
-  const wheel = world.spawnPart('wheel', 180, FIELD.groundY - 27, 0);
-  wheel.vx = 50;
-  const ball = world.spawnPart('ball', 860, 180, 0);
-  ball.vx = -40;
-  advance(world, 2.2);
-  return { screen: SCREEN_PLAY };
+function sceneBuild(game) {
+  // A construction in progress: two crates, a beam across them, a crate
+  // and a glass panel on top, spares waiting at the side, and a ball
+  // still falling towards the pile.
+  game.spawnPart('crate', 336, GROUND_TOP - 30, 0);
+  game.spawnPart('crate', 408, GROUND_TOP - 30, 0);
+  game.spawnPart('beam', 372, GROUND_TOP - 70, 0);
+  game.spawnPart('crate', 372, GROUND_TOP - 110, 0);
+  game.spawnPart('glass', 372, GROUND_TOP - 132, -0.1);
+  game.spawnPart('barrel', 528, GROUND_TOP - 29, 0);
+  game.spawnPart('wheel', 600, GROUND_TOP - 27, 0);
+  game.spawnPart('ball', 250, GROUND_TOP - 22, 0);
+  game.spawnPart('ball', 478, 150, 0);
+  run(game, 30);
+}
+
+function sceneCollapse(game) {
+  // A seven-storey tower built slightly crooked, then a bomb blast at
+  // its base: the frame catches it mid-topple. The blast's spin uses
+  // Math.random, so it is wrapped in a seeded generator — same seed,
+  // same collapse, every run.
+  const kinds = ['crate', 'beam', 'crate', 'beam', 'crate', 'beam', 'crate'];
+  const lean = [0, 2, -2, 4, -4, 7, -9];
+  kinds.forEach((kind, i) => {
+    const halfH = kind === 'crate' ? 30 : 10;
+    const y = GROUND_TOP - halfH - i * 40;
+    game.spawnPart(kind, 400 + lean[i], y, lean[i] * 0.004);
+  });
+  run(game, 24);
+  let s = 1234567;
+  const originalRandom = Math.random;
+  Math.random = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  game.world.applyBlast(318, 520, 150, BLAST_POWER);
+  Math.random = originalRandom;
+  run(game, 36);
+}
+
+function sceneVehicle(game) {
+  // A ramp down towards the pit and a little car launched off it: the car
+  // starts parked on the ramp's top surface, rolls down gathering speed,
+  // and the frame catches it airborne past the ramp's end.
+  const rampAngle = 0.307;
+  pinnedRamp(game, 620, 552, rampAngle);
+  const car = buildVehicle(game.world, 543, 465, rampAngle);
+  car.chassis.vx = 29; car.chassis.vy = 9;
+  for (const wheel of car.wheels) { wheel.vx = 29; wheel.vy = 9; wheel.w = 3; }
+  game.spawnPart('crate', 210, GROUND_TOP - 30, 0);
+  game.spawnPart('barrel', 262, GROUND_TOP - 29, 0);
+  run(game, 70);
+}
+
+function sceneBridge(game) {
+  // A bridge a player could really build: two crates stacked in the pit
+  // as a pier, two beams laid from the lips onto the pier, and the ball
+  // already rolling across the deck towards the star. The frame is
+  // taken early, while everything is exactly where it was built.
+  const deckY = GROUND_TOP - 10;
+  game.spawnPart('crate', 964, GROUND_TOP + 88, 0);
+  game.spawnPart('crate', 964, GROUND_TOP + 28, 0);
+  // The beams abut over the pier instead of overlapping: two boxes
+  // spawned inside each other would be shoved apart by the solver.
+  game.spawnPart('beam', 889, deckY, 0);
+  game.spawnPart('beam', 1042, deckY, 0);
+  game.spawnPart('crate', 300, GROUND_TOP - 30, 0);
+  game.spawnPart('crate', 300, GROUND_TOP - 90, 0);
+  const ball = game.spawnPart('ball', 840, deckY - 32, 0);
+  run(game, 4);
+  ball.vx = 210;
+  run(game, 30);
+}
+
+const SCENES = {
+  build: sceneBuild,
+  collapse: sceneCollapse,
+  vehicle: sceneVehicle,
+  bridge: sceneBridge,
+};
+
+export function stageShot(game, name) {
+  const scene = SCENES[name];
+  if (!scene) return;
+  game.world.onImpact = null;      // no impact particles in a still
+  game.burst = () => {};           // no random bursts either
+  scene(game);
+  game.announcements.length = 0;
 }

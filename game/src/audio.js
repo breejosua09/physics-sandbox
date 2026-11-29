@@ -1,127 +1,98 @@
-// Sound, synthesised live with WebAudio — no audio files, no network. A thud is a short
-// filtered noise burst plus a low sine drop; a pop is a quick sine blip; a boom is a longer
-// noise burst with a deep sweep. The context is created on the first user gesture, so the
-// game never tries to play sound before the player has touched it.
-export function createAudio() {
-  let context = null;
-  let master = null;
-  let enabled = true;
+// audio.js — every sound in TumbleYard is synthesised live with WebAudio:
+// no audio files, nothing to load. Thuds for impacts, a pop for placing a
+// part, a boom for the bomb, a little chime when a challenge lands.
+//
+// Browsers refuse to start an AudioContext before a user gesture, so the
+// context is created lazily on the first pointer press (see unlock()).
 
-  function ensure() {
-    if (context) return true;
-    try {
-      const AudioContext = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContext) return false;
-      context = new AudioContext();
-      master = context.createGain();
-      master.gain.value = 0.35;
-      master.connect(context.destination);
-    } catch {
-      return false;
+export class SoundBox {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.lastThud = 0;
+  }
+
+  unlock() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+      return;
     }
-    return true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = 0.5;
+    this.master.connect(this.ctx.destination);
   }
 
-  function resume() {
-    if (ensure() && context.state === 'suspended') context.resume().catch(() => {});
-  }
-
-  function noiseBuffer(duration) {
-    const buffer = context.createBuffer(1, Math.floor(context.sampleRate * duration), context.sampleRate);
+  // A short filtered noise burst: the workhorse for thuds and booms.
+  noiseBurst(duration, freq, gain, when = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + when;
+    const len = Math.max(1, (duration * this.ctx.sampleRate) | 0);
+    const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
-    for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1;
-    return buffer;
-  }
-
-  function thud(strength) {
-    if (!enabled || !ensure() || context.state !== 'running') return;
-    const t = context.currentTime;
-    const volume = Math.min(1, 0.15 + strength / 900);
-    const noise = context.createBufferSource();
-    noise.buffer = noiseBuffer(0.12);
-    const filter = context.createBiquadFilter();
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 320 + strength * 0.4;
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(volume, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
-    noise.connect(filter).connect(gain).connect(master);
-    noise.start(t);
-    noise.stop(t + 0.13);
-    const sine = context.createOscillator();
-    sine.type = 'sine';
-    sine.frequency.setValueAtTime(140, t);
-    sine.frequency.exponentialRampToValueAtTime(55, t + 0.1);
-    const sineGain = context.createGain();
-    sineGain.gain.setValueAtTime(volume * 0.7, t);
-    sineGain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
-    sine.connect(sineGain).connect(master);
-    sine.start(t);
-    sine.stop(t + 0.12);
+    filter.frequency.value = freq;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    src.connect(filter).connect(g).connect(this.master);
+    src.start(t);
   }
 
-  function pop() {
-    if (!enabled || !ensure() || context.state !== 'running') return;
-    const t = context.currentTime;
-    const sine = context.createOscillator();
-    sine.type = 'sine';
-    sine.frequency.setValueAtTime(520, t);
-    sine.frequency.exponentialRampToValueAtTime(880, t + 0.07);
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(0.25, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
-    sine.connect(gain).connect(master);
-    sine.start(t);
-    sine.stop(t + 0.1);
+  tone(freqA, freqB, duration, gain, type = 'sine', when = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + when;
+    const osc = this.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqA, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqB), t + duration);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + duration);
+    osc.connect(g).connect(this.master);
+    osc.start(t);
+    osc.stop(t + duration + 0.02);
   }
 
-  function boom() {
-    if (!enabled || !ensure() || context.state !== 'running') return;
-    const t = context.currentTime;
-    const noise = context.createBufferSource();
-    noise.buffer = noiseBuffer(0.6);
-    const filter = context.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(900, t);
-    filter.frequency.exponentialRampToValueAtTime(90, t + 0.55);
-    const gain = context.createGain();
-    gain.gain.setValueAtTime(0.9, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
-    noise.connect(filter).connect(gain).connect(master);
-    noise.start(t);
-    noise.stop(t + 0.62);
-    const sine = context.createOscillator();
-    sine.type = 'sine';
-    sine.frequency.setValueAtTime(110, t);
-    sine.frequency.exponentialRampToValueAtTime(32, t + 0.5);
-    const sineGain = context.createGain();
-    sineGain.gain.setValueAtTime(0.8, t);
-    sineGain.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
-    sine.connect(sineGain).connect(master);
-    sine.start(t);
-    sine.stop(t + 0.56);
+  // Impact thud, scaled by how hard the hit was. Rate-limited: a collapse
+  // makes dozens of contacts a frame and should rumble, not machine-gun.
+  thud(speed) {
+    if (!this.ctx) return;
+    const now = performance.now();
+    if (now - this.lastThud < 45) return;
+    this.lastThud = now;
+    const s = Math.min(1, speed / 700);
+    this.noiseBurst(0.09 + s * 0.08, 300 + s * 500, 0.12 + s * 0.3);
+    this.tone(120 - s * 40, 55, 0.1, 0.1 + s * 0.16, 'triangle');
   }
 
-  function chime() {
-    if (!enabled || !ensure() || context.state !== 'running') return;
-    const t = context.currentTime;
-    [660, 880, 1320].forEach((freq, i) => {
-      const sine = context.createOscillator();
-      sine.type = 'sine';
-      sine.frequency.value = freq;
-      const gain = context.createGain();
-      const start = t + i * 0.09;
-      gain.gain.setValueAtTime(0.22, start);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
-      sine.connect(gain).connect(master);
-      sine.start(start);
-      sine.stop(start + 0.32);
-    });
+  pop() {
+    this.tone(420, 760, 0.07, 0.12, 'square');
   }
 
-  function setEnabled(value) {
-    enabled = value;
+  click() {
+    this.tone(660, 660, 0.03, 0.06, 'square');
   }
 
-  return { resume, thud, pop, boom, chime, setEnabled, get enabled() { return enabled; } };
+  boom() {
+    this.noiseBurst(0.55, 220, 0.7);
+    this.tone(90, 32, 0.5, 0.5, 'sine');
+    this.noiseBurst(0.2, 900, 0.2, 0.02);
+  }
+
+  chime() {
+    this.tone(660, 660, 0.12, 0.14, 'sine');
+    this.tone(880, 880, 0.14, 0.14, 'sine', 0.09);
+    this.tone(1320, 1320, 0.22, 0.12, 'sine', 0.18);
+  }
+
+  denied() {
+    this.tone(160, 110, 0.12, 0.1, 'sawtooth');
+  }
 }

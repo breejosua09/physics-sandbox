@@ -1,95 +1,112 @@
-// Every tuning number and colour in one place. The playfield is a fixed 1280x720 logical area;
-// the renderer scales it to the window, so no rule below depends on the screen size.
-export const FIELD = { width: 1280, height: 720, groundY: 664 };
+// config.js — every tuning number for TumbleYard in one place.
+//
+// The yard is a 1280x800 canvas. Units are pixels and seconds. The ground's
+// top surface sits at GROUND_TOP; the pit cuts through it for the bridge
+// challenge, and the star pedestal stands on the far side of the pit.
 
-/** The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate. */
-export const STEP = 1 / 60;
+export const VIEW_W = 1280;
+export const VIEW_H = 800;
 
-/** Gravity in pixels per second squared. */
-export const GRAVITY = 1500;
+export const GROUND_TOP = 664;      // y of the ground surface
+export const PIT_LEFT = 872;        // the pit spans PIT_LEFT..PIT_RIGHT
+export const PIT_RIGHT = 1056;
+export const PIT_FLOOR = 782;       // a dropped part lands here and is lost
+export const PEDESTAL_X = 1180;     // star pedestal centre
+export const PEDESTAL_TOP = 584;    // y of the pedestal surface
+export const PEDESTAL_HALF_W = 46;
 
-/** How many dynamic bodies can exist at once; the pool is allocated once, at boot. */
-export const POOL_SIZE = 140;
+export const GRAVITY = 1600;        // px/s^2, downward
+export const STEP = 1 / 60;         // fixed physics step the loop feeds
+export const SUBSTEPS = 2;          // solver substeps inside one STEP
+export const SOLVER_PASSES = 10;    // velocity iterations per substep
 
-/** Solver passes per step: more passes, steadier towers. */
-export const SOLVER_ITERATIONS = 16;
+// Restitution: a contact locks its bounce target from the approach speed
+// measured before the solver runs. Approaches slower than REST_MIN_SPEED
+// get no bounce at all, so resting stacks do not jitter or creep apart.
+export const REST_MIN_SPEED = 60;
 
-/** Positional correction: how much of a penetration is pushed out per pass, and the slack allowed. */
-export const CORRECTION_PERCENT = 0.35;
-export const CORRECTION_SLOP = 0.4;
+// Sleeping: a body whose speed stays under SLEEP_SPEED (and spin under
+// SLEEP_SPIN) for SLEEP_DELAY seconds falls asleep and stops integrating
+// until something wakes it — an impact, a grab, a blast, or the wind tool.
+export const SLEEP_SPEED = 9;
+export const SLEEP_SPIN = 0.18;
+export const SLEEP_DELAY = 0.45;
 
-/** A contact only bounces when the approach speed passes this (px/s); slower contacts
- * just rest, so a settled stack does not jitter on its own restitution. */
-export const RESTITUTION_MIN_SPEED = 60;
+// Contact softness: penetration past SLOP is pushed out at BAUMGARTE of the
+// error per step. Small values keep tall stacks calm instead of springy.
+export const SLOP = 0.5;
+export const BAUMGARTE = 0.18;
 
-/** A body slower than this for this long falls asleep and stops being simulated. */
-export const SLEEP_SPEED = 8;
-export const SLEEP_ANGULAR = 0.08;
-export const SLEEP_TIME = 0.35;
-
-/** How far one Q/E press tilts the part about to be placed, in radians (15°). */
-export const PLACE_ROTATE_STEP = Math.PI / 12;
-
-/** Height in "metres": 10 px is one metre, so the ground-to-sky span reads 0–66 m. */
-export function pxToMetres(px) {
-  return Math.max(0, Math.round((FIELD.groundY - px) / 10));
-}
-
-/** The pit in the ground (for the bridge challenge): x-range with no ground. */
-export const PIT = { x0: 880, x1: 1060 };
-
-/** Where the bullseye target sits, on its little pedestal. */
-export const TARGET = { x: 1180, y: 584 };
-
-/** The ball dispenser on the left: balls roll out of it toward the pit. */
-export const DISPENSER = { x: 70, y: 300 };
-
-/** Part catalogue: what the toolbar offers, in order. */
+// The part catalogue. Keys 1-6 in the toolbar pick these. Sizes are full
+// width/height for boxes and radius for round parts. density is relative:
+// mass = density * area / 1000. friction/restitution are surface numbers
+// the solver mixes per contact (friction multiplies, restitution maxes).
 export const PARTS = {
-  beam: { name: 'Wood Beam', key: '1', shape: 'box', w: 132, h: 18, density: 1.0, restitution: 0.08, friction: 0.9, color: '#b07a3e' },
-  crate: { name: 'Metal Crate', key: '2', shape: 'box', w: 58, h: 58, density: 2.2, restitution: 0.05, friction: 0.8, color: '#7d8aa0' },
-  ball: { name: 'Rubber Ball', key: '3', shape: 'circle', r: 22, density: 0.9, restitution: 0.62, friction: 0.5, color: '#e5534b' },
-  glass: { name: 'Glass Panel', key: '4', shape: 'box', w: 104, h: 10, density: 0.55, restitution: 0.15, friction: 0.25, color: '#9fd8ef' },
-  wheel: { name: 'Wheel', key: '5', shape: 'circle', r: 27, density: 1.1, restitution: 0.25, friction: 0.08, color: '#2e3440' },
-  barrel: { name: 'Boom Barrel', key: '6', shape: 'circle', r: 25, density: 1.0, restitution: 0.2, friction: 0.6, color: '#c0392b' },
+  crate: {
+    key: '1', name: 'Wood Crate', shape: 'box', w: 70, h: 60,
+    density: 1.0, friction: 0.62, restitution: 0.04,
+    fill: '#b07a3f', edge: '#7c5225', trim: '#8f6130',
+  },
+  beam: {
+    key: '2', name: 'Wood Beam', shape: 'box', w: 156, h: 20,
+    density: 0.9, friction: 0.58, restitution: 0.03,
+    fill: '#c99a58', edge: '#8a6535', trim: '#a87c42',
+  },
+  ball: {
+    key: '3', name: 'Rubber Ball', shape: 'circle', r: 22,
+    density: 0.8, friction: 0.42, restitution: 0.62,
+    fill: '#d94f3d', edge: '#9c3226', trim: '#f2f0e6',
+  },
+  glass: {
+    key: '4', name: 'Glass Panel', shape: 'box', w: 96, h: 14,
+    density: 0.55, friction: 0.22, restitution: 0.08,
+    fill: '#a8d4de', edge: '#5f8b96', trim: '#dff2f5',
+  },
+  wheel: {
+    key: '5', name: 'Wheel', shape: 'circle', r: 27,
+    density: 1.1, friction: 0.95, restitution: 0.18,
+    fill: '#3d3d42', edge: '#232327', trim: '#c8c8ce',
+  },
+  barrel: {
+    key: '6', name: 'Boom Barrel', shape: 'box', w: 46, h: 58,
+    density: 1.3, friction: 0.5, restitution: 0.06,
+    fill: '#c23b2e', edge: '#7e231b', trim: '#f0b429',
+  },
 };
 
-export const TOOLS = {
-  grab: { name: 'Grab', key: 'G' },
-  erase: { name: 'Erase', key: 'D' },
-  pin: { name: 'Pin', key: 'P' },
-  bomb: { name: 'Bomb', key: 'B' },
-  wind: { name: 'Wind', key: 'W' },
+// The gold star of the challenges: a round body that lives on the pedestal.
+export const STAR_R = 20;
+
+// Tool tuning.
+export const BLAST_RADIUS = 190;
+export const BLAST_POWER = 620;     // px/s of velocity at the blast centre
+export const WIND_RADIUS = 240;
+export const WIND_POWER = 1500;     // px/s^2 of push at full drag strength
+export const GRAB_STIFFNESS = 26;   // mouse spring, 1/s towards the pointer
+export const GRAB_DAMPING = 8;
+
+// Challenge targets.
+export const TOWER_TARGET_PX = 480; // "Tower 48 m": 10 px to a metre
+export const TOWER_HOLD_S = 3;
+export const SCORE_TOWER = 200;
+export const SCORE_BRIDGE = 150;
+export const SCORE_STAR = 100;
+
+// Palette for sky, yard and interface.
+export const COLORS = {
+  skyTop: '#8ec9e8',
+  skyBottom: '#dff2fb',
+  hillFar: '#a9cf9e',
+  hillNear: '#7fb573',
+  ground: '#8a6844',
+  groundTop: '#a37c50',
+  pitWall: '#6e5133',
+  pedestal: '#7d7d85',
+  pedestalTop: '#9a9aa2',
+  ink: '#22303a',
+  panel: 'rgba(24, 36, 46, 0.88)',
+  panelEdge: 'rgba(255, 255, 255, 0.25)',
+  accent: '#f0b429',
+  good: '#57b25e',
+  bad: '#d94f3d',
 };
-
-/** Blast radius and kick of a barrel or a bomb click, in pixels and px/s. */
-export const BLAST = { radius: 260, impulse: 620 };
-
-/** Wind force while the wind tool is held, in px/s^2. */
-export const WIND = 900;
-
-export const PALETTE = {
-  backdrop: '#101623',
-  skyTop: '#1d2b45',
-  skyBottom: '#3a5a7a',
-  hillFar: '#22344f',
-  hillNear: '#1a2a40',
-  ground: '#3d2f23',
-  groundTop: '#5d8a4a',
-  groundLine: '#79a85e',
-  pit: '#0a0e16',
-  panel: '#1c2436',
-  panelEdge: '#33405c',
-  text: '#eef1f5',
-  muted: '#93a0b5',
-  accent: '#f2c94c',
-  danger: '#e5534b',
-  ok: '#7fce6e',
-  ruler: 'rgba(238,241,245,0.35)',
-  bestLine: '#f2c94c',
-};
-
-export const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
-
-/** Where the best tower height is kept between visits (this browser only). */
-export const BEST_KEY = 'tumbleyard.bestHeight';
