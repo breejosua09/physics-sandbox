@@ -75,6 +75,10 @@ export function createInput(canvas) {
       lastKey = 'B';
     } else if (event.code === 'KeyW') {
       lastKey = 'W';
+    } else if (event.code === 'KeyQ') {
+      lastKey = 'Q';
+    } else if (event.code === 'KeyE') {
+      lastKey = 'E';
     } else if (event.code === 'Escape') {
       lastKey = 'Escape';
     }

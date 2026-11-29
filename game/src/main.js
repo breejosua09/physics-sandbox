@@ -5,7 +5,7 @@
 // ?seed=N fixes the random jitter. ?shot=build|collapse|vehicle|bridge (with &seed=N)
 // stages that scene instead of running the loop, paints it twice and sets
 // window.__shotReady for a screenshot.
-import { BEST_KEY, FIELD, PARTS, STEP, TOOLS, WIND, pxToMetres } from './config.js';
+import { BEST_KEY, FIELD, PARTS, PLACE_ROTATE_STEP, STEP, TOOLS, WIND, pxToMetres } from './config.js';
 import { createRandom } from './random.js';
 import { createWorld, CHALLENGES, EVENT_BOOM, EVENT_CHALLENGE, EVENT_TARGET } from './world.js';
 import { ACTION_CLEAR, ACTION_GRAVITY, ACTION_HELP, ACTION_PAUSE, ACTION_RESET, ACTION_ROLL, createInput } from './input.js';
@@ -123,6 +123,11 @@ function runGame() {
   let screen = SCREEN_PLAY;
   let lastThud = 0;
   let windHeld = null;
+  // The angle the next placed part gets, tilted with Q/E. Placing used to add a
+  // small random tilt to boxes, which fought careful building; now the angle is
+  // exactly what the player dialled in (0 until they rotate), and the ghost
+  // preview shows it before the click.
+  let placeAngle = 0;
 
   for (const button of document.querySelectorAll('[data-part]')) {
     button.addEventListener('click', () => {
@@ -188,7 +193,7 @@ function runGame() {
     audio.resume();
     const s = world.state;
     if (s.tool === 'spawn') {
-      const body = world.spawnPart(s.selectedPart, field.x, field.y);
+      const body = world.spawnPart(s.selectedPart, field.x, field.y, placeAngle);
       if (body) audio.pop();
       return;
     }
@@ -270,6 +275,11 @@ function runGame() {
     const key = input.takeKey();
     if (key === 'Escape') {
       selectTool('grab');
+    } else if (key === 'Q' || key === 'E') {
+      placeAngle += (key === 'E' ? 1 : -1) * PLACE_ROTATE_STEP;
+      placeAngle = ((placeAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      const degrees = Math.round((placeAngle * 180) / Math.PI);
+      announce(degrees === 0 ? 'Next part: flat.' : `Next part tilted ${degrees}°. Q/E to adjust, place with a click.`);
     } else if (key === 'G') {
       selectTool('grab');
     } else if (key === 'D') {
@@ -345,10 +355,11 @@ function runGame() {
     const pointer = input.pointer;
     const rect = canvas.getBoundingClientRect();
     const field = pointer.inside ? renderer.toField(pointer.x + rect.left, pointer.y + rect.top) : null;
-    const ui = { ghost: null, ghostPart: null, grabLine: null };
+    const ui = { ghost: null, ghostPart: null, ghostAngle: 0, grabLine: null };
     if (field && world.state.tool === 'spawn' && pointer.inside) {
       ui.ghost = field;
       ui.ghostPart = PARTS[world.state.selectedPart];
+      ui.ghostAngle = placeAngle;
     }
     const grabbed = world.physics.grabbed;
     if (grabbed && field) {

@@ -9,7 +9,7 @@
 // a normal impulse (with restitution only for a real hit) plus a friction impulse capped by
 // the normal impulse so far, which is what lets a tower of boxes stand still instead of
 // sliding apart. A body that barely moves for a while falls asleep until something wakes it.
-import { CORRECTION_PERCENT, CORRECTION_SLOP, GRAVITY, SLEEP_ANGULAR, SLEEP_SPEED, SLEEP_TIME, SOLVER_ITERATIONS } from './config.js';
+import { CORRECTION_PERCENT, CORRECTION_SLOP, GRAVITY, RESTITUTION_MIN_SPEED, SLEEP_ANGULAR, SLEEP_SPEED, SLEEP_TIME, SOLVER_ITERATIONS } from './config.js';
 
 let nextId = 1;
 
@@ -355,9 +355,12 @@ export function createPhysics() {
       const rbCrossN = rbX * contact.ny - rbY * contact.nx;
       const massSum = aIM + bIM + raCrossN * raCrossN * aII + rbCrossN * rbCrossN * bII;
       if (massSum === 0) continue;
-      // Restitution only on a real hit, so resting contacts do not jitter.
-      const restitution = vn < -60 ? Math.max(a.restitution, b.restitution) : 0;
-      let lambda = (-(vn - restitution * Math.min(vn, 0)) - 0) / massSum;
+      // Bounce toward the target speed fixed when this contact was found
+      // (velocityBias, from the approach speed before any solving). Recomputing
+      // restitution from the current vn on every pass converges to vn = 0 instead:
+      // each pass eats part of the bounce it was supposed to create, so with
+      // enough passes nothing ever bounces at all.
+      let lambda = (-(vn - (contact.velocityBias ?? 0))) / massSum;
       // Sequential impulses accumulate: never pull bodies together.
       const oldNormal = contact.normalImpulse;
       contact.normalImpulse = Math.max(0, oldNormal + lambda);
@@ -434,6 +437,14 @@ export function createPhysics() {
   function step(dt, wind, gravityScale = 1) {
     impacts.length = 0;
     contacts.length = 0;
+    // Wind stirs the whole yard: a sleeping body feels it too. Without this a
+    // settled scene ignores the wind tool completely, because sleeping bodies
+    // skip integration — blowing on a finished tower would do nothing at all.
+    if (wind && (wind.x !== 0 || wind.y !== 0)) {
+      for (const body of bodies) {
+        if (!body.static && !body.pinned && body.sleeping) wake(body);
+      }
+    }
     for (const body of bodies) {
       if (body.static || body.pinned || body.sleeping) continue;
       body.vy += GRAVITY * gravityScale * dt;
@@ -461,6 +472,16 @@ export function createPhysics() {
         for (const hit of hits) {
           hit.normalImpulse = 0;
           hit.tangentImpulse = 0;
+          // Fix this contact's bounce target now, from the approach speed before
+          // the solver changes any velocity: a real hit (faster than
+          // RESTITUTION_MIN_SPEED) separates afterwards at restitution times the
+          // approach speed; a slow touch gets no bounce, so resting bodies rest.
+          const va0 = pointVelocity(a, hit.px, hit.py);
+          const vb0 = pointVelocity(b, hit.px, hit.py);
+          const vn0 = (vb0.x - va0.x) * hit.nx + (vb0.y - va0.y) * hit.ny;
+          hit.velocityBias = vn0 < -RESTITUTION_MIN_SPEED
+            ? -Math.max(a.restitution, b.restitution) * vn0
+            : 0;
           contacts.push(hit);
         }
         // Wake a sleeping body when something moving hits it.

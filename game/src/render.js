@@ -363,6 +363,7 @@ export function createRenderer(canvas) {
     context.save();
     context.globalAlpha = 0.55;
     context.translate(ui.ghost.x, ui.ghost.y);
+    context.rotate(ui.ghostAngle ?? 0);
     context.fillStyle = spec.color;
     context.strokeStyle = '#fff';
     context.lineWidth = 2;

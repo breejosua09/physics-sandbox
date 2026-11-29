@@ -18,10 +18,17 @@ export const SOLVER_ITERATIONS = 16;
 export const CORRECTION_PERCENT = 0.35;
 export const CORRECTION_SLOP = 0.4;
 
+/** A contact only bounces when the approach speed passes this (px/s); slower contacts
+ * just rest, so a settled stack does not jitter on its own restitution. */
+export const RESTITUTION_MIN_SPEED = 60;
+
 /** A body slower than this for this long falls asleep and stops being simulated. */
 export const SLEEP_SPEED = 8;
 export const SLEEP_ANGULAR = 0.08;
 export const SLEEP_TIME = 0.35;
+
+/** How far one Q/E press tilts the part about to be placed, in radians (15°). */
+export const PLACE_ROTATE_STEP = Math.PI / 12;
 
 /** Height in "metres": 10 px is one metre, so the ground-to-sky span reads 0–66 m. */
 export function pxToMetres(px) {
