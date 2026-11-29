@@ -50,12 +50,20 @@ announced with a very honest "RUNTUH!".
 ## How it is built
 
 - `game/src/physics.js` — the engine: circles and oriented boxes, sequential-impulse
-  solving with friction and restitution, sleeping bodies, a mouse spring, blasts
-- `game/src/world.js` — the rules: parts, challenges, score, particles, announcements
-- `game/src/render.js` — drawing: textured materials, sky and hills, height ruler
-- `game/src/input.js` — pointer and keyboard, queued for the main loop
+  contacts with friction and pre-solve restitution, point joints (axles, pins, the
+  grab spring), island sleeping, blasts
+- `game/src/parts.js` — the part factory: crates, beams, balls, glass, wheels,
+  barrels, the star — and the jointed vehicle build
+- `game/src/world.js` — the rules: the yard, challenges, score, particles,
+  announcements, the barrel fuse and explosion
+- `game/src/render.js` — drawing: textured materials, sky and hills, height ruler,
+  the toolbar and the rotated placement ghost
+- `game/src/input.js` — pointer and keyboard: tools, Q/E rotate-before-place,
+  vehicle driving, queued for the main loop
 - `game/src/audio.js` — synthesised thuds, pops, booms and chimes (WebAudio)
 - `game/src/shots.js` — the four deterministic screenshot scenes
+- `game/src/main.js` — the browser bootstrap: fixed-timestep loop, seeded
+  randomness, play mode and `?shot=` mode
 - `game/src/config.js` — every tuning number and colour in one place
 - `main.ts` — the hand-in program: copies `game/` and `screenshots/` to the output
   directory and writes `dossier.json` with the vendored make.fun library
@@ -64,7 +72,7 @@ announced with a very honest "RUNTUH!".
 
 The four screenshots in `screenshots/` are real renders of the game's own code,
 staged by `shots.json` (`?shot=build|collapse|vehicle|bridge`): parts in motion, a
-tower mid-collapse, a car mid-flight off a ramp, and a ball crossing the bridge —
+tower mid-collapse, a car launching off a ramp, and a ball crossing the bridge —
 each with the build toolbar and the result of the player's construction visible.
 
 ---
